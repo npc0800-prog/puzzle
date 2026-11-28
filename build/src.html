@@ -1,0 +1,560 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="拼拼樂">
+<meta name="theme-color" content="#fff4e0">
+<title>拼拼樂</title>
+<style>
+  /* 版面：首頁（片數 + 動物/交通工具分頁 + 圖卡）；拼圖頁 = 上方工具列 + 拼圖板 + 拼圖盤（直放在下面、橫放在右邊）。
+     和其他遊戲同一套明亮圖畫紙配色，刻意只做一種配色 */
+  :root {
+    --paper: #fff4e0;
+    --ink: #3a2e2a;
+    --dim: #8a7768;
+    --card: #ffffff;
+    --soft: #ffe3b8;
+    --edge: #f0c890;
+    --accent: #ff7a59;
+    --good: #2bb673;
+    --shadow: rgba(140, 80, 20, .18);
+    --font: "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
+    color-scheme: light;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--paper); color: var(--ink); font-family: var(--font); overflow: hidden;
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation;
+  }
+  [hidden] { display: none !important; }
+  button { font-family: inherit; color: inherit; cursor: pointer; border: none; padding: 0; background: none; }
+  button:focus-visible, a:focus-visible { outline: 4px solid var(--accent); outline-offset: 3px; }
+
+  .hub {
+    display: inline-flex; align-items: center; gap: 6px; height: 52px; padding: 0 18px 0 12px; border-radius: 18px;
+    background: var(--soft); color: var(--ink); text-decoration: none; font-weight: 800; font-size: 18px;
+    box-shadow: 0 4px 0 var(--edge); transition: transform .08s;
+  }
+  .hub:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--edge); }
+  .hub svg { width: 24px; height: 24px; }
+  .btn {
+    width: 58px; height: 58px; border-radius: 18px; background: var(--soft); display: grid; place-items: center;
+    box-shadow: 0 4px 0 var(--edge); transition: transform .08s; flex: none;
+  }
+  .btn:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--edge); }
+  .btn.on { background: var(--accent); color: #fff; box-shadow: 0 4px 0 #d85a3c; }
+  .btn svg { width: 32px; height: 32px; }
+
+  /* ---------- 首頁 ---------- */
+  #home {
+    height: 100%; overflow-y: auto;
+    padding-block: max(20px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-bottom));
+    padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right));
+  }
+  .wrap { max-width: 1000px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+  .top { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  .home-head { text-align: center; }
+  .home-head h1 { margin: 0; font-size: clamp(36px, 7vw, 60px); font-weight: 800; letter-spacing: .08em; }
+  .home-head h1 span:nth-child(1) { color: #ff6b6b; } .home-head h1 span:nth-child(2) { color: #ffa62b; }
+  .home-head h1 span:nth-child(3) { color: #3a7bff; }
+  .home-head p { margin: 4px 0 0; font-size: 18px; color: var(--dim); }
+  .row { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 10px; height: 64px; padding: 0 22px 0 14px; border-radius: 22px;
+    background: #fff; font-size: 21px; font-weight: 800; box-shadow: 0 5px 0 var(--soft), 0 8px 18px var(--shadow);
+    transition: transform .08s;
+  }
+  .pill:active { transform: translateY(3px); }
+  .pill.on { background: var(--accent); color: #fff; box-shadow: 0 5px 0 #d85a3c, 0 8px 18px var(--shadow); }
+  .pill svg { width: 38px; height: 38px; }
+  .cards { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+  .card {
+    position: relative; border-radius: 26px; padding: 10px 10px 8px; background: var(--card);
+    box-shadow: 0 6px 0 var(--soft), 0 10px 24px var(--shadow); display: flex; flex-direction: column; align-items: center; gap: 4px;
+    transition: transform .1s;
+  }
+  .card:active { transform: translateY(4px) scale(.98); }
+  .card .thumb { width: 100%; aspect-ratio: 1; display: block; border-radius: 16px; }
+  .card .name { font-size: 21px; font-weight: 700; }
+  .card .mine { position: absolute; top: 8px; left: 8px; width: 38px; height: 38px; border-radius: 50%; background: var(--accent);
+                display: grid; place-items: center; box-shadow: 0 3px 0 #d85a3c; }
+  .card .mine svg { width: 22px; height: 22px; }
+  .card .star { position: absolute; top: 6px; right: 6px; width: 40px; height: 40px; }
+  .voice-row { display: flex; justify-content: center; }
+
+  /* ---------- 拼圖頁 ---------- */
+  #game {
+    height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 12px;
+    padding-block: max(10px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-bottom));
+    padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right));
+  }
+  .bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .bar .title { font-size: clamp(24px, 4vw, 34px); font-weight: 800; }
+  #play { position: relative; min-height: 0; touch-action: none; }
+  .board, .tray { position: absolute; border-radius: 24px; }
+  .board { background: #fff; box-shadow: 0 8px 0 var(--soft), 0 14px 32px var(--shadow); overflow: hidden; }
+  .board img { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .22; transition: opacity .6s; }
+  .board.done img { opacity: 1; }
+  .board .grid { position: absolute; inset: 0; width: 100%; height: 100%; transition: opacity .4s; }
+  .board.done .grid { opacity: 0; }
+  .slot-hint { position: absolute; border-radius: 10px; box-shadow: inset 0 0 0 5px var(--accent); animation: glow 1s ease-in-out infinite; }
+  .tray { background: rgba(255, 227, 184, .45); border: 3px dashed var(--edge); }
+  .piece {
+    position: absolute; border-radius: 10px; box-shadow: 0 4px 0 rgba(0, 0, 0, .12), 0 6px 14px var(--shadow);
+    cursor: grab; touch-action: none; transition: box-shadow .15s;
+  }
+  .piece.drag { cursor: grabbing; box-shadow: 0 10px 0 rgba(0, 0, 0, .1), 0 16px 30px var(--shadow); transform: scale(1.06); }
+  .piece.back { transition: left .3s ease-out, top .3s ease-out; }
+  .piece.placed { border-radius: 0; box-shadow: none; pointer-events: none; transition: left .15s ease-out, top .15s ease-out; }
+
+  .overlay { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(255, 244, 224, .78); z-index: 20; }
+  .cheer { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 18px; animation: pop .5s cubic-bezier(.2, 1.6, .4, 1); }
+  .cheer svg.big { width: min(40vw, 200px); height: auto; }
+  .cheer .msg { font-size: clamp(40px, 8vw, 68px); font-weight: 800; color: #ff6b6b; letter-spacing: .08em; }
+  .cheer .row .btn { width: 92px; height: 92px; border-radius: 28px; }
+  .cheer .row .btn svg { width: 50px; height: 50px; }
+  #fx { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 30; }
+  @keyframes pop { from { transform: scale(.3); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  @keyframes glow { 50% { box-shadow: inset 0 0 0 5px transparent; } }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+  @media (max-width: 480px) { .pill { height: 54px; font-size: 18px; } .pill svg { width: 30px; height: 30px; } }
+</style>
+</head>
+<body>
+
+<section id="home">
+  <div class="wrap">
+    <div class="top">
+      <a class="hub" href="/" aria-label="回遊戲目錄"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="2.5"/><rect x="13" y="3" width="8" height="8" rx="2.5"/><rect x="3" y="13" width="8" height="8" rx="2.5"/><rect x="13" y="13" width="8" height="8" rx="2.5"/></svg><span>遊戲目錄</span></a>
+      <button class="btn" id="bVoice" aria-label="說話開關"></button>
+    </div>
+    <header class="home-head">
+      <h1><span>拼</span><span>拼</span><span>樂</span></h1>
+      <p>選幾片，再選一張圖來拼</p>
+    </header>
+    <div class="row" id="sizes" role="group" aria-label="片數"></div>
+    <div class="row" id="tabs" role="tablist"></div>
+    <div class="cards" id="cards"></div>
+  </div>
+</section>
+
+<section id="game" hidden>
+  <div class="bar">
+    <button class="btn" id="bBack" aria-label="選別張圖">
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="2.5"/><rect x="13" y="3" width="8" height="8" rx="2.5"/><rect x="3" y="13" width="8" height="8" rx="2.5"/><rect x="13" y="13" width="8" height="8" rx="2.5"/></svg>
+    </button>
+    <div class="title" id="title"></div>
+    <button class="btn" id="bShuffle" aria-label="重新打亂">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>
+    </button>
+  </div>
+  <div id="play"></div>
+</section>
+
+<div class="overlay" id="done" hidden>
+  <div class="cheer">
+    <svg class="big" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 6l12.6 27.4 29.9 3.3-22.3 20.2 6.3 29.4L50 71.6 23.5 86.3l6.3-29.4L7.5 36.7l29.9-3.3z" fill="#ffd93d" stroke="#ffa62b" stroke-width="5" stroke-linejoin="round"/><circle cx="40" cy="46" r="4" fill="#3a2e2a"/><circle cx="60" cy="46" r="4" fill="#3a2e2a"/><path d="M41 58q9 8 18 0" fill="none" stroke="#3a2e2a" stroke-width="3.5" stroke-linecap="round"/></svg>
+    <div class="msg">拼好了！</div>
+    <div class="row">
+      <button class="btn" id="bAgain" aria-label="再拼一次">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>
+      </button>
+      <button class="btn on" id="bOther" aria-label="選別張圖">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="2.5"/><rect x="13" y="3" width="8" height="8" rx="2.5"/><rect x="3" y="13" width="8" height="8" rx="2.5"/><rect x="13" y="13" width="8" height="8" rx="2.5"/></svg>
+      </button>
+    </div>
+  </div>
+</div>
+<canvas id="fx"></canvas>
+
+<script>
+"use strict";
+/* ===== 小小畫家的圖（由 build.py 從 ../coloring/index.html 複製過來，兩邊保持一致） ===== */
+/*ART*/
+
+/* ===== 存檔 ===== */
+const KEY = "puzzle-v1", PAINTER_KEY = "little-painter-v1";
+let store = { size: 4, tab: "animal", voice: true, done: {} };
+try { Object.assign(store, JSON.parse(localStorage.getItem(KEY) || "{}")); } catch (e) { /* 重新開始 */ }
+function save() { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) { /* 存不了也能玩 */ } }
+/* 同一個網站，可以讀到小朋友在小小畫家塗的顏色（只讀，不會改到） */
+function painterState(id) {
+  try {
+    const s = JSON.parse(localStorage.getItem(PAINTER_KEY) || "{}");
+    return (s.animals || {})[id] || null;
+  } catch (e) { return null; }
+}
+function isMine(ps) { return !!ps && ((ps.fills || []).some(c => c && c !== WHITE) || (ps.strokes || []).length > 0); }
+const DEFAULT_COLORS = ["#ff9f1c", "#5ad1f5", "#ffd93d", "#ff8fb8", "#a3e048", "#a066e8", "#ff4d4d", "#2bb673", "#3a7bff", "#ffd3b0", "#a8693a"];
+function defaultFills(pic) {
+  if (pic.def && pic.def.length === pic.parts.length) return pic.def;   // 風景、水果有配好的顏色
+  const k = PICTURES.indexOf(pic);
+  return pic.parts.map((_, i) => DEFAULT_COLORS[(i * 3 + k * 2) % DEFAULT_COLORS.length]);
+}
+function artOf(pic) {
+  const ps = painterState(pic.id);
+  return isMine(ps) ? { fills: ps.fills || [], strokes: ps.strokes || [], mine: true, thumb: ps.thumb }
+                    : { fills: defaultFills(pic), strokes: [], mine: false };
+}
+
+/* ===== 聲音 ===== */
+let ac = null;
+function audio() {
+  try { if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === "suspended") ac.resume(); } catch (e) { ac = null; }
+  return ac;
+}
+function tone(notes) {
+  const a = audio();
+  if (!a) return;
+  let t = a.currentTime + 0.01;
+  for (const [f0, f1, dur, vol] of notes) {
+    const o = a.createOscillator(), g = a.createGain();
+    o.frequency.setValueAtTime(f0, t);
+    o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g).connect(a.destination);
+    o.start(t); o.stop(t + dur + 0.02);
+    t += dur * 0.85;
+  }
+}
+const sTap = () => tone([[660, 880, 0.07, 0.12]]);
+const sPick = () => tone([[500, 700, 0.06, 0.1]]);
+const sSnap = () => tone([[700, 1400, 0.12, 0.22]]);
+const sMiss = () => tone([[320, 240, 0.18, 0.12]]);
+const sWin = () => tone([[523, 523, 0.12, 0.2], [659, 659, 0.12, 0.2], [784, 784, 0.12, 0.2], [1047, 1047, 0.35, 0.22]]);
+function say(text) {
+  if (!store.voice || !("speechSynthesis" in window)) return;
+  try {
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = "zh-TW"; u.rate = 0.9; u.pitch = 1.15;
+    const vs = speechSynthesis.getVoices();
+    const v = vs.find(v => /zh[-_]TW/i.test(v.lang)) || vs.find(v => /^zh/i.test(v.lang));
+    if (v) u.voice = v;
+    speechSynthesis.speak(u);
+  } catch (e) { /* 不支援就算了 */ }
+}
+
+/* ===== 把圖畫成點陣圖（顏色 + 蠟筆 + 線條） ===== */
+function svgImage(markup, size) {
+  return new Promise((ok, fail) => {
+    const img = new Image();
+    img.onload = () => ok(img);
+    img.onerror = fail;
+    img.src = "data:image/svg+xml;charset=utf-8," +
+      encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="${size}" height="${size}">${markup}</svg>`);
+  });
+}
+function drawStrokes(g, size, strokes) {
+  const k = size / 400;
+  for (const s of strokes) {
+    const p = s.p;
+    g.globalCompositeOperation = s.c ? "source-over" : "destination-out";
+    g.strokeStyle = s.c || "#000";
+    g.lineWidth = s.w * k;
+    g.lineCap = g.lineJoin = "round";
+    g.beginPath();
+    g.moveTo(p[0] * k, p[1] * k);
+    if (p.length === 2) g.lineTo(p[0] * k + 0.01, p[1] * k);
+    for (let i = 2; i < p.length; i += 2) g.lineTo(p[i] * k, p[i + 1] * k);
+    g.stroke();
+  }
+  g.globalCompositeOperation = "source-over";
+}
+async function renderArt(pic, art, size) {
+  const c = document.createElement("canvas");
+  c.width = c.height = size;
+  const g = c.getContext("2d");
+  g.fillStyle = "#fff";
+  g.fillRect(0, 0, size, size);
+  g.drawImage(await svgImage(fillMarkup(pic, art.fills), size), 0, 0, size, size);
+  if (art.strokes.length) {
+    const k = document.createElement("canvas");
+    k.width = k.height = size;
+    drawStrokes(k.getContext("2d"), size, art.strokes);
+    g.drawImage(k, 0, 0);
+  }
+  g.drawImage(await svgImage(lineMarkup(pic), size), 0, 0, size, size);
+  return c;
+}
+
+/* ===== 首頁 ===== */
+const $ = id => document.getElementById(id);
+const SIZES = [[4, 2, 2], [6, 3, 2], [9, 3, 3]];   // 片數、欄、列
+const STAR = `<svg class="star" viewBox="0 0 100 100" aria-label="拼過了"><path d="M50 6l12.6 27.4 29.9 3.3-22.3 20.2 6.3 29.4L50 71.6 23.5 86.3l6.3-29.4L7.5 36.7l29.9-3.3z" fill="#ffd93d" stroke="#ffa62b" stroke-width="6" stroke-linejoin="round"/></svg>`;
+const BRUSH = `<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3l5 5L9 20H4v-5z"/><path d="M13.5 5.5l5 5"/></svg>`;
+function sizeIcon(cols, rows) {
+  let r = "";
+  const w = 36 / cols, h = 36 / rows;
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++)
+    r += `<rect x="${6 + x * w + 1.5}" y="${6 + y * h + 1.5}" width="${w - 3}" height="${h - 3}" rx="3" fill="currentColor"/>`;
+  return `<svg viewBox="0 0 48 48" aria-hidden="true">${r}</svg>`;
+}
+function renderHome() {
+  const sz = $("sizes");
+  sz.innerHTML = "";
+  for (const [n, c, r] of SIZES) {
+    const b = document.createElement("button");
+    b.className = "pill" + (store.size === n ? " on" : "");
+    b.innerHTML = sizeIcon(c, r) + `<span>${n} 片</span>`;
+    b.setAttribute("aria-label", `${n} 片`);
+    b.addEventListener("click", () => { store.size = n; save(); sTap(); say(`${n}片`); renderHome(); });
+    sz.appendChild(b);
+  }
+  const kind = KINDS.some(k => k.id === store.tab) ? store.tab : "animal";
+  const tabs = $("tabs");
+  tabs.innerHTML = "";
+  for (const k of KINDS) {
+    const t = document.createElement("button");
+    t.className = "pill" + (k.id === kind ? " on" : "");
+    t.setAttribute("role", "tab");
+    t.setAttribute("aria-selected", k.id === kind);
+    t.setAttribute("aria-label", k.name);
+    t.innerHTML = k.icon + `<span>${k.name}</span>`;
+    t.addEventListener("click", () => { if (store.tab === k.id) return; store.tab = k.id; save(); sTap(); say(k.name); renderHome(); });
+    tabs.appendChild(t);
+  }
+  const box = $("cards");
+  box.innerHTML = "";
+  for (const pic of PICTURES.filter(p => p.kind === kind)) {
+    const art = artOf(pic);
+    const b = document.createElement("button");
+    b.className = "card";
+    b.setAttribute("aria-label", pic.name);
+    b.innerHTML = (art.thumb ? `<img class="thumb" alt="" src="${art.thumb}">`
+                             : `<svg class="thumb" viewBox="0 0 400 400">${plainMarkup(pic, art.fills)}</svg>`) +
+                  `<span class="name"></span>` + (art.mine ? `<span class="mine" title="我畫的">${BRUSH}</span>` : "") +
+                  ((store.done[pic.id] || []).includes(store.size) ? STAR : "");
+    b.querySelector(".name").textContent = pic.name;
+    b.addEventListener("click", () => startPuzzle(pic));
+    box.appendChild(b);
+  }
+}
+
+/* ===== 拼圖 ===== */
+const RES = 1200;                  // 拼圖用的圖片解析度
+const play = $("play");
+let cur = null, pieces = [], cols = 2, rows = 2, geo = null, fullImg = "", placedN = 0, zTop = 10;
+
+async function startPuzzle(pic) {
+  audio();
+  cur = pic;
+  const [, c, r] = SIZES.find(s => s[0] === store.size) || SIZES[0];
+  cols = c; rows = r;
+  $("title").textContent = pic.name;
+  $("home").hidden = true;
+  $("game").hidden = false;
+  play.innerHTML = "";
+  say(`拼${pic.name}`);
+  const art = artOf(pic);
+  const canvas = await renderArt(pic, art, RES);
+  fullImg = canvas.toDataURL("image/png");
+  buildPieces(canvas);
+}
+function buildPieces(canvas) {
+  play.innerHTML = "";
+  placedN = 0;
+  const board = document.createElement("div");
+  board.className = "board";
+  board.innerHTML = `<img alt="" src="${fullImg}"><svg class="grid" viewBox="0 0 ${cols} ${rows}" preserveAspectRatio="none">` +
+    [...Array(cols - 1).keys()].map(i => `<line x1="${i + 1}" y1="0" x2="${i + 1}" y2="${rows}" stroke="#c9b49a" stroke-width="2.5" stroke-dasharray="7 6" vector-effect="non-scaling-stroke"/>`).join("") +
+    [...Array(rows - 1).keys()].map(i => `<line x1="0" y1="${i + 1}" x2="${cols}" y2="${i + 1}" stroke="#c9b49a" stroke-width="2.5" stroke-dasharray="7 6" vector-effect="non-scaling-stroke"/>`).join("") + `</svg>`;
+  const tray = document.createElement("div");
+  tray.className = "tray";
+  play.append(tray, board);
+  const pw = RES / cols, ph = RES / rows;
+  const order = [...Array(cols * rows).keys()].sort(() => Math.random() - 0.5);
+  pieces = order.map((idx, k) => {
+    const cv = document.createElement("canvas");
+    cv.width = pw; cv.height = ph;
+    cv.getContext("2d").drawImage(canvas, (idx % cols) * pw, Math.floor(idx / cols) * ph, pw, ph, 0, 0, pw, ph);
+    cv.className = "piece";
+    cv.setAttribute("aria-label", `第 ${idx + 1} 片`);
+    play.appendChild(cv);
+    const p = { el: cv, idx, slot: k, placed: false, misses: 0, fx: 0, fy: 0 };
+    dragify(p);
+    return p;
+  });
+  geo = { board, tray };
+  layout(true);
+}
+/* 依畫面大小擺放：直放時拼圖板在上、拼圖盤在下；橫放時拼圖板在左 */
+function layout(scatter) {
+  if (!geo) return;
+  const W = play.clientWidth, H = play.clientHeight, gap = 16;
+  const land = W > H * 1.05, n = pieces.length;
+  // 拼圖板盡量大，但要讓所有拼圖片在拼圖盤裡排得下、不疊在一起（最多縮到 6 成）
+  const trayOf = B => land ? { w: W - B - gap, h: H } : { w: W, h: H - B - gap };
+  const fits = B => { const t = trayOf(B); return Math.floor((t.w - 16) / (B / cols * 1.06)) * Math.floor((t.h - 16) / (B / rows * 1.06)) >= n; };
+  const maxB = Math.floor(land ? Math.min(H, (W - gap) * 0.62) : Math.min(W, (H - gap) * 0.6));
+  let B = maxB;
+  while (B > maxB * 0.6 && !fits(B)) B -= 4;
+  const bx = land ? 0 : (W - B) / 2, by = land ? (H - B) / 2 : 0;
+  const t = land ? { x: B + gap, y: 0, w: W - B - gap, h: H } : { x: 0, y: B + gap, w: W, h: H - B - gap };
+  Object.assign(geo, { B, bx, by, t, pw: B / cols, ph: B / rows });
+  Object.assign(geo.board.style, { left: bx + "px", top: by + "px", width: B + "px", height: B + "px" });
+  Object.assign(geo.tray.style, { left: t.x + "px", top: t.y + "px", width: t.w + "px", height: t.h + "px" });
+  if (scatter) {   // 在拼圖盤裡排成一格一格，再稍微錯開
+    const tc = Math.max(1, Math.min(n, Math.floor((t.w - 8) / (geo.pw * 1.08)) || 1));
+    const tr = Math.ceil(n / tc);
+    pieces.forEach((p, k) => {
+      const cx = tc > 1 ? (k % tc) / (tc - 1) : 0.5, cy = tr > 1 ? Math.floor(k / tc) / (tr - 1) : 0.5;
+      p.fx = Math.min(1, Math.max(0, cx + (Math.random() - 0.5) * 0.03));
+      p.fy = Math.min(1, Math.max(0, cy + (Math.random() - 0.5) * 0.04));
+    });
+  }
+  pieces.forEach(p => {
+    p.el.style.width = geo.pw + "px";
+    p.el.style.height = geo.ph + "px";
+    if (p.placed) moveTo(p, ...slotXY(p.idx));
+    else moveTo(p, ...trayXY(p));
+  });
+}
+function slotXY(idx) { return [geo.bx + (idx % cols) * geo.pw, geo.by + Math.floor(idx / cols) * geo.ph]; }
+function trayXY(p) {
+  const t = geo.t, m = 8;
+  return [t.x + m + p.fx * Math.max(0, t.w - geo.pw - 2 * m), t.y + m + p.fy * Math.max(0, t.h - geo.ph - 2 * m)];
+}
+function moveTo(p, x, y) { p.el.style.left = x + "px"; p.el.style.top = y + "px"; p.x = x; p.y = y; }
+
+function dragify(p) {
+  let d = null;
+  p.el.addEventListener("pointerdown", e => {
+    if (p.placed || d) return;
+    e.preventDefault();
+    audio();
+    try { p.el.setPointerCapture(e.pointerId); } catch (err) { /* 有些瀏覽器不支援，拖曳照樣能用 */ }
+    p.el.classList.remove("back");
+    p.el.classList.add("drag");
+    p.el.style.zIndex = ++zTop;
+    d = { id: e.pointerId, ox: e.clientX - p.x, oy: e.clientY - p.y };
+    sPick();
+  });
+  p.el.addEventListener("pointermove", e => {
+    if (!d || e.pointerId !== d.id) return;
+    e.preventDefault();
+    const W = play.clientWidth, H = play.clientHeight;
+    moveTo(p, Math.min(W - geo.pw * 0.4, Math.max(-geo.pw * 0.6, e.clientX - d.ox)), Math.min(H - geo.ph * 0.4, Math.max(-geo.ph * 0.6, e.clientY - d.oy)));
+  });
+  const end = e => {
+    if (!d || e.pointerId !== d.id) return;
+    d = null;
+    p.el.classList.remove("drag");
+    drop(p);
+  };
+  p.el.addEventListener("pointerup", end);
+  p.el.addEventListener("pointercancel", end);
+}
+function drop(p) {
+  const [sx, sy] = slotXY(p.idx);
+  const cx = p.x + geo.pw / 2, cy = p.y + geo.ph / 2;
+  // 拖到正確位置附近就吸過去
+  if (Math.abs(p.x - sx) < geo.pw * 0.35 && Math.abs(p.y - sy) < geo.ph * 0.35) {
+    p.placed = true;
+    p.el.classList.add("placed");
+    p.el.style.zIndex = 2;
+    moveTo(p, sx, sy);
+    geo.board.querySelectorAll(".slot-hint").forEach(h => h.remove());
+    sSnap();
+    const r = play.getBoundingClientRect();
+    burst(r.left + sx + geo.pw / 2, r.top + sy + geo.ph / 2, 14);
+    if (++placedN === pieces.length) win();
+    return;
+  }
+  const onBoard = cx > geo.bx && cx < geo.bx + geo.B && cy > geo.by && cy < geo.by + geo.B;
+  if (onBoard) {
+    // 放錯格子：彈回拼圖盤；同一片錯兩次就把正確位置亮起來
+    sMiss();
+    p.el.classList.add("back");
+    moveTo(p, ...trayXY(p));
+    if (++p.misses >= 2 && !geo.board.querySelector(".slot-hint")) {
+      const h = document.createElement("div");
+      h.className = "slot-hint";
+      Object.assign(h.style, { left: (p.idx % cols) * geo.pw + "px", top: Math.floor(p.idx / cols) * geo.ph + "px", width: geo.pw + "px", height: geo.ph + "px" });
+      geo.board.appendChild(h);
+    }
+  } else {
+    // 放在拼圖盤或旁邊：就留在那裡（記住相對位置，轉螢幕時跟著移動）
+    const t = geo.t, m = 8;
+    p.fx = Math.min(1, Math.max(0, (p.x - t.x - m) / Math.max(1, t.w - geo.pw - 2 * m)));
+    p.fy = Math.min(1, Math.max(0, (p.y - t.y - m) / Math.max(1, t.h - geo.ph - 2 * m)));
+    p.el.classList.add("back");
+    moveTo(p, ...trayXY(p));
+  }
+}
+function win() {
+  geo.board.classList.add("done");
+  pieces.forEach(p => { p.el.style.opacity = "0"; p.el.style.transition = "opacity .6s"; });
+  const d = store.done[cur.id] || (store.done[cur.id] = []);
+  if (!d.includes(store.size)) d.push(store.size);
+  save();
+  setTimeout(() => {
+    sWin();
+    say(`拼好了！是${cur.name}`);
+    $("done").hidden = false;
+    for (let i = 0; i < 6; i++) setTimeout(() => burst(Math.random() * innerWidth, Math.random() * innerHeight * 0.5, 24), i * 160);
+  }, 500);
+}
+$("bAgain").addEventListener("click", () => { $("done").hidden = true; sTap(); startPuzzle(cur); });
+$("bOther").addEventListener("click", () => { $("done").hidden = true; sTap(); goHome(); });
+$("bShuffle").addEventListener("click", () => { sTap(); startPuzzle(cur); });
+$("bBack").addEventListener("click", () => { sTap(); goHome(); });
+function goHome() {
+  cur = null; geo = null; pieces = [];
+  play.innerHTML = "";
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
+  $("game").hidden = true;
+  $("home").hidden = false;
+  renderHome();
+}
+
+/* ===== 特效 ===== */
+const fx = $("fx"), fctx = fx.getContext("2d");
+let bits = [], running = false;
+function burst(x, y, n) {
+  const cols = ["#ff4d4d", "#ffd93d", "#2bb673", "#3a7bff", "#a066e8", "#ff8fb8"];
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, v = 3 + Math.random() * 5;
+    bits.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 2, life: 40, c: cols[i % cols.length], s: 4 + Math.random() * 5 });
+  }
+  if (!running) { running = true; requestAnimationFrame(step); }
+}
+function step() {
+  const d = window.devicePixelRatio || 1;
+  if (fx.width !== innerWidth * d) { fx.width = innerWidth * d; fx.height = innerHeight * d; }
+  fctx.setTransform(d, 0, 0, d, 0, 0);
+  fctx.clearRect(0, 0, innerWidth, innerHeight);
+  bits = bits.filter(b => b.life-- > 0);
+  for (const b of bits) {
+    b.vy += 0.18; b.x += b.vx; b.y += b.vy;
+    fctx.globalAlpha = Math.min(1, b.life / 12);
+    fctx.fillStyle = b.c;
+    fctx.beginPath(); fctx.arc(b.x, b.y, b.s, 0, Math.PI * 2); fctx.fill();
+  }
+  fctx.globalAlpha = 1;
+  if (bits.length) requestAnimationFrame(step); else { running = false; fctx.clearRect(0, 0, innerWidth, innerHeight); }
+}
+
+/* ===== 說話開關 ===== */
+const VOICE_ON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/></svg>`;
+const VOICE_OFF = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><path d="M16 9l5 6M21 9l-5 6"/></svg>`;
+function renderVoice() { const b = $("bVoice"); b.innerHTML = store.voice ? VOICE_ON : VOICE_OFF; b.classList.toggle("on", store.voice); }
+$("bVoice").addEventListener("click", () => {
+  store.voice = !store.voice; renderVoice(); save(); audio();
+  if (store.voice) say("我會說話囉"); else if ("speechSynthesis" in window) speechSynthesis.cancel();
+});
+
+addEventListener("resize", () => layout(false));
+// 從小小畫家塗完回來時，更新首頁的圖
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && !cur) renderHome(); });
+if ("speechSynthesis" in window) speechSynthesis.getVoices();
+renderVoice();
+renderHome();
+</script>
+</body>
+</html>
