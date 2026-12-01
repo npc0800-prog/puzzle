@@ -500,7 +500,7 @@ function win() {
   const d = store.done[cur.id] || (store.done[cur.id] = []);
   if (!d.includes(store.size)) d.push(store.size);
   save();
-  if (window.Buddy) Buddy.add({ 4: 1, 6: 2, 9: 3 }[store.size] || 1);
+  if (window.Buddy) { Buddy.add({ 4: 1, 6: 2, 9: 3 }[store.size] || 1); Buddy.missionStep(1); }
   setTimeout(() => {
     sWin();
     say(`拼好了！是${cur.name}`);
@@ -563,6 +563,13 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
 if ("speechSynthesis" in window) speechSynthesis.getVoices();
 renderVoice();
 renderHome();
+
+/* ===== 任務（從小雞城市或大富翁來）：拼好一張 4 片的圖 ===== */
+if (window.Buddy && Buddy.mission) {
+  const id = new URLSearchParams(location.search).get("pic");
+  const pic = PICTURES.find(p => p.id === id) || PICTURES[Math.floor(Math.random() * PICTURES.length)];
+  Buddy.missionIntro(`拼好${pic.name}`, () => { store.size = 4; startPuzzle(pic); });
+}
 </script>
 </body>
 </html>
